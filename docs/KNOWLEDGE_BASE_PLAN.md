@@ -55,8 +55,11 @@ programs/pet-tamagotchi/src/
   instructions/
     create_pet.rs   — CreatePet context + handler
     pet_actions.rs  — PetAction, CheckStatus contexts + 6 handlers
-    inventory.rs    — InitInventory, BuyItem, UseItem contexts + handlers
-    token.rs        — InitializeMint, InitClaimState, ClaimDailyReward
+    inventory.rs    — InitInventory, BuyItem contexts + handlers
+    use_item.rs     — UseItem context + handler
+    mint.rs         — InitializeMint context + handler
+    claim_state.rs  — InitClaimState context + handler
+    claim_reward.rs — ClaimDailyReward context + handler
     breed.rs        — Breed context + handler
   helpers.rs        — apply_stat_delta, compute_health, apply_time_decay, refresh_needs_and_health
   items.rs          — ITEMS const catalog (ItemEffect array)

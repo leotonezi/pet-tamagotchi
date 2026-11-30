@@ -62,7 +62,7 @@ pet.bump = ctx.bumps.pet;
 // inventory.rs
 inv.bump = ctx.bumps.inventory;
 
-// token.rs (two bumps stored in MintAuthority)
+// mint.rs (two bumps stored in MintAuthority)
 mint_authority.bump      = ctx.bumps.mint_authority;
 mint_authority.mint_bump = ctx.bumps.petz_mint;  // S-02: cache the mint PDA bump too
 ```

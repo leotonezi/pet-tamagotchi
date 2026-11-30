@@ -21,8 +21,11 @@ pub use instructions::{
     breed::Breed,
     create_pet::CreatePet,
     pet_actions::{CheckStatus, PetAction},
-    inventory::{BuyItem, InitInventory, UseItem},
-    token::{ClaimDailyReward, InitClaimState, InitializeMint},
+    inventory::{BuyItem, InitInventory},
+    use_item::UseItem,
+    mint::InitializeMint,
+    claim_state::InitClaimState,
+    claim_reward::ClaimDailyReward,
 };
 
 // Re-export Anchor-generated internal modules so the #[program] macro can find
@@ -36,13 +39,11 @@ pub(crate) use instructions::pet_actions::{
 pub(crate) use instructions::inventory::{
     __client_accounts_buy_item,
     __client_accounts_init_inventory,
-    __client_accounts_use_item,
 };
-pub(crate) use instructions::token::{
-    __client_accounts_claim_daily_reward,
-    __client_accounts_init_claim_state,
-    __client_accounts_initialize_mint,
-};
+pub(crate) use instructions::use_item::__client_accounts_use_item;
+pub(crate) use instructions::mint::__client_accounts_initialize_mint;
+pub(crate) use instructions::claim_state::__client_accounts_init_claim_state;
+pub(crate) use instructions::claim_reward::__client_accounts_claim_daily_reward;
 
 #[program]
 pub mod pet_tamagotchi {
@@ -81,19 +82,19 @@ pub mod pet_tamagotchi {
     }
 
     pub fn use_item(ctx: Context<UseItem>, item_id: u8, pet_name: String) -> Result<()> {
-        instructions::inventory::handle_use_item(ctx, item_id, pet_name)
+        instructions::use_item::handle_use_item(ctx, item_id, pet_name)
     }
 
     pub fn initialize_mint(ctx: Context<InitializeMint>) -> Result<()> {
-        instructions::token::handle_initialize_mint(ctx)
+        instructions::mint::handle_initialize_mint(ctx)
     }
 
     pub fn init_claim_state(ctx: Context<InitClaimState>, pet_name: String) -> Result<()> {
-        instructions::token::handle_init_claim_state(ctx, pet_name)
+        instructions::claim_state::handle_init_claim_state(ctx, pet_name)
     }
 
     pub fn claim_daily_reward(ctx: Context<ClaimDailyReward>, pet_name: String) -> Result<()> {
-        instructions::token::handle_claim_daily_reward(ctx, pet_name)
+        instructions::claim_reward::handle_claim_daily_reward(ctx, pet_name)
     }
 
     pub fn create_pet(

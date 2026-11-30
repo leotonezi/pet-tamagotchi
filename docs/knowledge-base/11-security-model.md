@@ -130,7 +130,7 @@ let total_lamports = effect.price_lamports
     .checked_mul(qty as u64)
     .ok_or(PetError::MathOverflow)?;
 
-// token.rs — claim counters
+// claim_reward.rs — claim counters
 claim_state.total_claims = claim_state.total_claims
     .checked_add(1)
     .ok_or(PetError::MathOverflow)?;
@@ -180,7 +180,7 @@ decay function from treating a negative elapsed time as a large positive number.
 ## 5. Deployer Gate on `initialize_mint`
 
 ```rust
-// token.rs
+// mint.rs
 #[account(mut, constraint = authority.key() == DEPLOYER @ PetError::Unauthorized)]
 pub authority: Signer<'info>,
 ```
@@ -229,7 +229,7 @@ required by `anchor_lint` and expected in audits.
 ## 7. `init_if_needed` Exception — Associated Token Account
 
 ```rust
-// token.rs
+// claim_reward.rs
 #[account(
     init_if_needed,
     payer = owner,
@@ -311,20 +311,7 @@ passed as read-only.
 These are documented, accepted risks — not oversights. Each has a code comment
 in the relevant file.
 
-**S-01 — u16 truncation in `apply_time_decay` (helpers.rs:35)**
-
-```rust
-let hours = (elapsed_secs / 3600) as u16;
-```
-
-After 65,535 hours (approximately 2,730 days) without interaction, the cast
-wraps to zero. All time-decay deltas become zero. A pet that should be dead
-continues to survive. The fix is to use u32 (covers over 4 million days) or
-clamp before casting. This is a latent game logic correctness issue, not an
-immediate financial exploit, but it could be triggered maliciously by a user who
-wants to keep a neglected pet alive indefinitely.
-
-**B-05-R — RNG manipulable via offspring_name enumeration (breed.rs:89-116)**
+**B-05-R — RNG manipulable via offspring_name enumeration (helpers.rs:96-130, `breed_rng_byte`)**
 
 The `hashv` input includes the `offspring_name`, which is fully attacker-controlled.
 An attacker can enumerate candidate offspring names offline (~16 SHA-256
@@ -334,7 +321,7 @@ The SlotHashes input raises the manipulation cost compared to a raw clock-based
 approach, but does not eliminate the attack. A commit-reveal scheme is the
 production fix (deferred to R8+).
 
-**B-02 — No version constraint on breed parents (breed.rs:12-16)**
+**B-02 — No version constraint on breed parents (breed.rs:10-15)**
 
 The `Pet.version` field is reserved for a future migration (R7). If a future
 migration writes `version = 1` and changes the account layout, the `breed`
@@ -342,11 +329,12 @@ instruction will load migrated parents without detecting the version mismatch,
 potentially reading fields at wrong offsets. The fix is to add
 `constraint = pet_a.version == 0` guards when R7 ships.
 
-**B-06 — Localnet SlotHashes fallback uses predictable clock slot (breed.rs:103-107)**
+**B-06 — Localnet SlotHashes fallback uses predictable clock slot (helpers.rs:116-120)**
 
 ```rust
 // fallback when SlotHashes sysvar is too short (localnet edge case)
-&Clock::get()?.slot.to_le_bytes()[..]
+clock_slot = Clock::get()?.slot.to_le_bytes();
+&clock_slot[..]
 ```
 
 The clock slot is publicly predictable. This path should be removed or
@@ -361,11 +349,12 @@ The clock slot is publicly predictable. This path should be removed or
 | Unauthorized pet mutation | `has_one = owner` + PDA seed includes owner | `pet_actions.rs`, `inventory.rs`, `breed.rs` |
 | Account re-initialization | `init` discriminator check | All account creation instructions |
 | Bump substitution | `bump = pet.bump` cached + seeds verification | All `mut` pet accesses |
-| Integer overflow in payments | `checked_mul` | `inventory.rs:88` |
-| Counter wraparound | `checked_add` on u32/u64 | `token.rs:237,243` |
-| Stat overflow in health calc | u16 intermediate | `helpers.rs:13` |
-| Mint authority race | `DEPLOYER` pubkey gate | `token.rs:20`, `constants.rs:13` |
-| Treasury address substitution | Hard-derived PDA, no user input | `inventory.rs:40-47` |
-| ATA substitution | `associated_token` constraints | `token.rs:107-113` |
-| Sysvar substitution | `address = slot_hashes::id()` | `breed.rs:63` |
-| Self-breeding | `pet_a.key() != pet_b.key()` at account level | `breed.rs:31` |
+| Integer overflow in payments | `checked_mul` | `inventory.rs:64` |
+| Counter wraparound | `checked_add` on u32/u64 | `claim_reward.rs:110,117` |
+| Stat overflow in health calc | u16 intermediate | `helpers.rs:19` |
+| Time-decay cast wrap (S-01, fixed) | clamp to `u16::MAX` before cast | `helpers.rs:39` |
+| Mint authority race | `DEPLOYER` pubkey gate | `mint.rs:13`, `constants.rs:13` |
+| Treasury address substitution | Hard-derived PDA, no user input | `inventory.rs:39-44` |
+| ATA substitution | `associated_token` constraints | `claim_reward.rs:50-55` |
+| Sysvar substitution | `address = slot_hashes::id()` | `breed.rs:62` |
+| Self-breeding | `pet_a.key() != pet_b.key()` at account level | `breed.rs:30` |

@@ -13,7 +13,7 @@ Key characteristics:
 - **Reward scales with pet health** — base 10 PETZ, up to 25 PETZ for a perfectly cared-for pet.
 - **Future use** — Item Shop (R2, deferred) will let owners spend $PETZ on consumables.
 
-Source: `programs/pet-tamagotchi/src/instructions/token.rs`, `src/constants.rs`, `src/state.rs`.
+Source: `programs/pet-tamagotchi/src/instructions/{mint,claim_state,claim_reward}.rs`, `src/helpers.rs` (`reward_breakdown`), `src/constants.rs`, `src/state.rs`.
 
 ---
 

@@ -163,7 +163,7 @@ directly — cheaper and preferred after the first init.
 ### `has_one`
 
 ```rust
-// breed.rs:29
+// breed.rs:28
 has_one = owner @ PetError::Unauthorized,
 ```
 
@@ -177,7 +177,7 @@ one user operating another user's account.
 Arbitrary boolean expression evaluated at validation time:
 
 ```rust
-// breed.rs:31
+// breed.rs:30
 constraint = pet_a.key() != pet_b.key() @ PetError::SameParent,
 constraint = pet_a.is_alive @ PetError::PetDeceased,
 ```
@@ -216,7 +216,7 @@ Over-allocating wastes SOL in rent.
 ### `init_if_needed`
 
 ```rust
-// token.rs:107-113
+// claim_reward.rs:50-55
 #[account(
     init_if_needed,
     payer = owner,
@@ -251,9 +251,12 @@ instructions/
   mod.rs          — declares submodules, re-exports Breed (only one with wildcard)
   breed.rs        — Breed accounts struct + handle_breed
   create_pet.rs   — CreatePet accounts struct + handle_create_pet
-  inventory.rs    — BuyItem, InitInventory, UseItem + handlers
+  inventory.rs    — InitInventory, BuyItem + handlers
   pet_actions.rs  — PetAction, CheckStatus + handlers
-  token.rs        — InitializeMint, InitClaimState, ClaimDailyReward + handlers
+  use_item.rs     — UseItem + handle_use_item
+  mint.rs         — InitializeMint + handle_initialize_mint
+  claim_state.rs  — InitClaimState + handle_init_claim_state
+  claim_reward.rs — ClaimDailyReward + handle_claim_daily_reward
 ```
 
 **Why this split.** `lib.rs` must remain the `#[program]` entry point (the macro
@@ -338,7 +341,7 @@ in `breed.rs` all three argument names appear because `name_a`, `name_b`, and
 `offspring_name` each seed a different PDA:
 
 ```rust
-// breed.rs:19
+// breed.rs:18
 #[instruction(name_a: String, name_b: String, offspring_name: String)]
 ```
 

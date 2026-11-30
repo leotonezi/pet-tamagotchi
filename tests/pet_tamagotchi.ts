@@ -786,57 +786,35 @@ describe("pet_tamagotchi", () => {
     assert.isTrue(threw, "attacker was correctly rejected");
   });
 
-  // ── SECURITY POC: S-02 — time-decay u16 truncation (helpers.rs:30) ────────────
-  // Finding S-02 (P2 Medium): `(elapsed_secs / 3600) as u16` silently wraps to 0
-  // at multiples of 65536 hours (≈2730 days). When hours==0 all decay deltas
-  // (hunger_gain, tiredness_loss, hygiene_loss) become 0. A pet that should reach
-  // hunger=100 (and die) instead receives zero hunger increase, violating the
-  // "neglected pets die" invariant.
-  //
-  // This test documents the invariant violation by demonstrating that the elapsed-
-  // time calculation is sensitive to u16 wrap. Because the wrap point is 2730 days
-  // in the future, the test uses the documented logic rather than actually warping
-  // the clock that far (which would exceed bankrun limits). The comment serves as
-  // the authoritative PoC record for the audit finding.
-  //
-  // SECURITY [S-02 P2]: Remove or update this test once helpers.rs:30 is changed
-  // from `as u16` to `as u32` (or equivalent clamping fix).
-  it("[S-02 POC] apply_time_decay: u16 truncation causes zero decay at 65536h boundary", async () => {
-    // Demonstrate that the hours cast wraps to 0 at exactly 65536 * 3600 seconds.
-    // This is a documentation test — it validates the invariant that a pet with
-    // maximum elapsed time (just under the wrap boundary) accumulates MORE hunger
-    // than a pet at the wrap boundary (which wraps back to 0).
-    //
-    // We exercise two pets with identical starting stats:
-    //   Pet A: warped 65535 hours (just below u16 max) -> hours_u16 = 65535 -> hunger_gain = 16383 capped to 100
-    //   Pet B: warped 65536 hours (exactly u16 overflow boundary) -> hours_u16 = 0 -> hunger_gain = 0
-    //
-    // Pet A should be dead (hunger overflow + death); Pet B at 65536h should also be
-    // dead but the wrap means ZERO decay fires. This documents the invariant break.
-    //
-    // NOTE: Bankrun's setClock cannot advance to 65536*3600 seconds in practice
-    // (the test runtime would be impractical). We verify the mathematical invariant
-    // using inline arithmetic to confirm the bug is present in the source.
+  // ── SECURITY: S-01 — time-decay u16 truncation (FIXED, issue #14) ──────────────
+  // `(elapsed_secs / 3600) as u16` used to wrap to 0 at exactly 65536h, zeroing
+  // all decay deltas so a neglected pet survived. Now clamped before the cast.
+  it("[S-01] apply_time_decay: pet neglected exactly 65536h dies (no u16 wrap)", async () => {
+    const owner = provider.wallet.publicKey;
+    const name = "Wrap65536";
+    const petPda = derivePet(owner, name);
 
-    // Mathematical verification of the bug (no on-chain call needed):
-    const SECS_AT_WRAP = 65536 * 3600; // seconds that produces hours_u16 = 0
-    const hoursI64AtWrap = Math.floor(SECS_AT_WRAP / 3600); // = 65536
-    const hoursU16AtWrap = hoursI64AtWrap & 0xFFFF;          // = 0  (truncation)
-    const hungerGainAtWrap = Math.floor(hoursU16AtWrap / 4); // = 0
+    await program.methods
+      .createPet(name, "Cat", new BN(0))
+      .accounts({ owner })
+      .rpc();
 
-    const SECS_JUST_BEFORE = (65535) * 3600;
-    const hoursI64Before = Math.floor(SECS_JUST_BEFORE / 3600); // = 65535
-    const hoursU16Before = hoursI64Before & 0xFFFF;              // = 65535
-    const hungerGainBefore = Math.min(Math.floor(hoursU16Before / 4), 100); // = 100
-
-    // At the wrap boundary, hunger_gain is LESS than at one hour before — invariant broken.
-    assert.isAbove(
-      hungerGainBefore,
-      hungerGainAtWrap,
-      "[S-02 CONFIRMED] hunger_gain at 65536h (" + hungerGainAtWrap + ") < hunger_gain at 65535h (" + hungerGainBefore + ") — u16 wrap breaks time-decay monotonicity"
+    const clock = await context.banksClient.getClock();
+    context.setClock(
+      new Clock(
+        clock.slot,
+        clock.epochStartTimestamp,
+        clock.epoch,
+        clock.leaderScheduleEpoch,
+        clock.unixTimestamp + BigInt(65536 * 3600)
+      )
     );
-    assert.strictEqual(hungerGainAtWrap, 0, "hunger_gain wraps to 0 at 65536h boundary");
-    assert.strictEqual(hungerGainBefore, 100, "hunger_gain is correctly capped at 100 at 65535h");
+
+    await program.methods.checkStatus(name).accounts({ owner }).rpc();
+
+    const pet = await program.account.pet.fetch(petPda);
+    assert.strictEqual(pet.hunger, 100, "hunger saturates at 100 after 65536h");
+    assert.isFalse(pet.isAlive, "pet neglected 65536h must be dead");
   });
 
   // ── SECURITY POC: Former S-01 — initializeMint deployer gate (NOW FIXED) ──────

@@ -46,9 +46,8 @@ pub fn apply_time_decay(pet: &mut Pet, now: i64) -> Result<()> {
         return Ok(());
     }
 
-    // SECURITY [S-01 P2]: truncation bug if elapsed > 65535 hours (~2730 days).
-    // At multiples of 65536h the cast wraps to 0, zeroing all decay deltas.
-    let hours = (elapsed_secs / 3600) as u16;
+    // SECURITY [S-01 P2 FIXED]: clamp before casting so the u16 never wraps.
+    let hours = (elapsed_secs / 3600).min(u16::MAX as i64) as u16;
 
     let hunger_gain  = (hours / 4).min(100) as u8;
     let tired_loss   = (hours / 4).min(100) as u8;
@@ -71,7 +70,7 @@ pub fn apply_time_decay(pet: &mut Pet, now: i64) -> Result<()> {
 - Tiredness: -1 per 4 hours — rest naturally while idle (tiredness decreases without sleep)
 - Hygiene: -1 per 6 hours — slower drift, bath needed less often
 
-**Known issue S-01 (P2, deferred):** `(elapsed_secs / 3600) as u16` silently truncates if elapsed time exceeds 65535 hours (~2730 days). At exact multiples of 65536 hours, the cast wraps to 0 and all decay deltas become 0, making a neglected pet immune to further stat degradation. The fix is to use `u32` for `hours` (covers ~4 million days) or clamp before casting.
+**S-01 (P2, fixed in #14):** the original `(elapsed_secs / 3600) as u16` silently truncated past 65535 hours (~2730 days). At exact multiples of 65536 hours the cast wrapped to 0 and all decay deltas became 0, making a neglected pet immune to decay. The fix clamps to `u16::MAX` before casting — every delta already caps at 100, so behavior below the boundary is unchanged. A bankrun test warps exactly 65536h and asserts the pet dies.
 
 ---
 

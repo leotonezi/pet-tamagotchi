@@ -43,13 +43,16 @@ pet-tamagotchi/
 │   ├── errors.rs                  # Custom error codes surfaced to clients
 │   ├── events.rs                  # Anchor events emitted after each instruction
 │   ├── constants.rs               # MAX_NAME_LEN, MAX_SPECIES_LEN, stat caps
-│   ├── helpers.rs                 # Pure stat math (apply_stat_delta, compute_health, time decay)
+│   ├── helpers.rs                 # Pure logic (stat math, time decay, reward calc, breed RNG/species blend)
 │   ├── items.rs                   # Item catalog and effect lookup
 │   └── instructions/              # One module per instruction group
 │       ├── create_pet.rs
 │       ├── pet_actions.rs         # feed / walk / bathe / sleep / play / check_status
-│       ├── inventory.rs           # init_inventory / buy_item / use_item
-│       ├── token.rs               # initialize_mint / init_claim_state / claim_daily_reward
+│       ├── inventory.rs           # init_inventory / buy_item
+│       ├── use_item.rs            # use_item
+│       ├── mint.rs                # initialize_mint
+│       ├── claim_state.rs         # init_claim_state
+│       ├── claim_reward.rs        # claim_daily_reward
 │       └── breed.rs               # breed (R4)
 ├── target/
 │   ├── idl/pet_tamagotchi.json    # Machine-generated ABI — source of truth for clients

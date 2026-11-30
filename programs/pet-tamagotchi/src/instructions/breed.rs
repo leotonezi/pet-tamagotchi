@@ -1,9 +1,8 @@
 use anchor_lang::prelude::*;
-use anchor_lang::solana_program::hash::hashv;
-use crate::constants::{MAX_NAME_LEN, MAX_SPECIES_LEN};
+use crate::constants::MAX_NAME_LEN;
 use crate::errors::PetError;
 use crate::events::PetBorn;
-use crate::helpers::{compute_health, refresh_needs_and_health};
+use crate::helpers::{blend_species, breed_rng_byte, compute_health, refresh_needs_and_health};
 use crate::state::Pet;
 
 // ── Breed context ─────────────────────────────────────────────────────────────
@@ -86,33 +85,15 @@ pub(crate) fn handle_breed(
 
     let now = Clock::get()?.unix_timestamp;
 
-    // SECURITY [B-05 P1 FIXED → B-05-R P2]: hashv over full 32-byte slot hash +
-    // tx-unique inputs raises manipulation cost vs a raw single byte. Residual risk:
-    // all inputs except the slot hash are attacker-controlled (owner, pet PDAs,
-    // offspring_name). An attacker enumerates offspring_name values offline (~16
-    // SHA-256 ops on average) to hit any of the 16 possible stat-inheritance patterns.
-    // A commit-reveal scheme is the production fix (deferred R8+).
-    //
-    // SlotHashes layout: 8-byte count, then entries of (u64 slot, [u8;32] hash).
-    // Minimum bytes to read the full first hash: 8 (count) + 8 (slot) + 32 (hash) = 48.
-    const MIN_SLOT_HASHES_LEN: usize = 8 + 8 + 32;
     let rng_byte = {
         let data = ctx.accounts.slot_hashes.try_borrow_data()?;
-        let hash_bytes: &[u8] = if data.len() >= MIN_SLOT_HASHES_LEN {
-            &data[16..48]
-        } else {
-            // SECURITY [B-06 P3]: localnet edge case — clock slot is publicly
-            // predictable; remove or cfg-gate for production builds.
-            &Clock::get()?.slot.to_le_bytes()[..]
-        };
-        hashv(&[
-            hash_bytes,
-            ctx.accounts.owner.key().as_ref(),
-            ctx.accounts.pet_a.key().as_ref(),
-            ctx.accounts.pet_b.key().as_ref(),
-            offspring_name.as_bytes(),
-        ])
-        .to_bytes()[0]
+        breed_rng_byte(
+            &data,
+            &ctx.accounts.owner.key(),
+            &ctx.accounts.pet_a.key(),
+            &ctx.accounts.pet_b.key(),
+            &offspring_name,
+        )?
     };
 
     let pet_a = &ctx.accounts.pet_a;
@@ -123,21 +104,7 @@ pub(crate) fn handle_breed(
     let hygiene   = if rng_byte & 0x04 == 0 { pet_a.hygiene   } else { pet_b.hygiene };
     let happiness = if rng_byte & 0x08 == 0 { pet_a.happiness } else { pet_b.happiness };
 
-    let a_bytes = pet_a.species.as_bytes();
-    let b_bytes = pet_b.species.as_bytes();
-    let half_a = a_bytes.len() / 2;
-    let mut species_bytes: Vec<u8> = a_bytes[..half_a].to_vec();
-    species_bytes.extend_from_slice(&b_bytes[b_bytes.len() / 2..]);
-    species_bytes.truncate(MAX_SPECIES_LEN);
-    // ASCII-validated above, so from_utf8 cannot fail; unwrap_or_else is kept as
-    // a belt-and-suspenders fallback.
-    let blended_species = String::from_utf8(species_bytes)
-        .unwrap_or_else(|_| pet_a.species.clone());
-    let blended_species = if blended_species.is_empty() {
-        pet_a.species.clone()
-    } else {
-        blended_species
-    };
+    let blended_species = blend_species(&pet_a.species, &pet_b.species);
 
     let offspring = &mut ctx.accounts.offspring;
     offspring.owner            = ctx.accounts.owner.key();
